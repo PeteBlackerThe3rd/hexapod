@@ -15,10 +15,10 @@ BasePacketPtr BasePacket::deserialise(Buffer& buffer)
 
   uint8_t packetId = buffer[2];
   switch(packetId) {
-    case TCAreYouAlivePacket::packetId: 
-      if (buffer.size() == TCAreYouAlivePacket::expectedSize(buffer)) 
-        return BasePacketPtr(new TCAreYouAlivePacket());
-      throw InvalidPacketLength("Buffer length invalid for TCAreYouAlivePacket");
+    case TCGetRobotInfoPacket::packetId: 
+      if (buffer.size() == TCGetRobotInfoPacket::expectedSize(buffer)) 
+        return BasePacketPtr(new TCGetRobotInfoPacket());
+      throw InvalidPacketLength("Buffer length invalid for TCGetRobotInfoPacket");
 
     case TCManualJointPositionPacket::packetId:
       if (buffer.size() == TCManualJointPositionPacket::expectedSize(buffer))

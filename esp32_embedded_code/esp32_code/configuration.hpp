@@ -148,6 +148,7 @@ public:
 
   bool getNVSFlashInitialised() { return nvsFlashInitialised; };
   bool getConfigurationLoaded() { return configurationLoaded; };
+  char* getDescription() { return description; };
 
 private:
 

@@ -2,6 +2,10 @@
 #include "robot_hw_interface.hpp"
 #include "configuration.hpp"
 
+#define MAJOR_VERSION 0
+#define MINOR_VERSION 1
+#define REVISION_NUMBER 1 
+
 CommsThread* commsThread;
 RobotHWInterface* robotHWInterface;
 RobotConfig* robotConfig;
@@ -35,6 +39,15 @@ void loop()
     BasePacketPtr packet = commsThread->popPacket();
     Serial.print("Handling: ");
     Serial.println(packet->toString().c_str());
+
+    if (packet->getId() == TCGetRobotInfoPacket::packetId) {
+      auto getRobotInfoPacket = std::static_pointer_cast<TCGetRobotInfoPacket>(packet);
+      Serial.println("Handling get robot info packet");
+
+      BasePacketPtr robotInfo(new TMRobotInfoPacket(robotConfig->getDescription(), 
+                                                    MAJOR_VERSION, MINOR_VERSION, REVISION_NUMBER));
+      commsThread->sendPacket(robotInfo);
+    }
 
     if (packet->getId() == TCManualJointPositionPacket::packetId) {
       auto manualJointPositionPacket = std::static_pointer_cast<TCManualJointPositionPacket>(packet);
@@ -80,7 +93,7 @@ void loop()
       commsThread->sendPacket(BasePacketPtr(hkPacket));
     }
 
-    if (timeNow - lastRSTMTime > 100) {
+    if (timeNow - lastRSTMTime > 500) {
       lastRSTMTime = timeNow;
 
       robotHWInterface->readJointStates();

@@ -123,19 +123,19 @@ class MainWindow(wx.Frame):
 
     self.connection_state_text = wx.StaticText(connection_frame, wx.ID_ANY, "Not Connected")
     self.connection_state_text.SetForegroundColour(wx.RED)
-    connection_sizer.Add(self.connection_state_text, 1, wx.CENTER | wx.TOP, 5)
+    connection_sizer.Add(self.connection_state_text, flag=wx.CENTER | wx.TOP, border=5)
     self.connection_desc_text = wx.StaticText(connection_frame, wx.ID_ANY, "Name: ---")
     self.connection_desc_text.SetForegroundColour(wx.Colour(128, 128, 128))
-    connection_sizer.Add(self.connection_desc_text, 1, wx.LEFT | wx.RIGHT, 10)
+    connection_sizer.Add(self.connection_desc_text, flag=wx.LEFT | wx.RIGHT, border=10)
     self.connection_version_text = wx.StaticText(connection_frame, wx.ID_ANY, "FW V: ---")
     self.connection_version_text.SetForegroundColour(wx.Colour(128, 128, 128))
-    connection_sizer.Add(self.connection_version_text, 1, wx.LEFT | wx.RIGHT, 10)
+    connection_sizer.Add(self.connection_version_text, flag=wx.LEFT | wx.RIGHT, border=10)
     self.connection_mode_text = wx.StaticText(connection_frame, wx.ID_ANY, "Mode: ---")
     self.connection_mode_text.SetForegroundColour(wx.Colour(128, 128, 128))
-    connection_sizer.Add(self.connection_mode_text, 1, wx.LEFT | wx.RIGHT, 10)
+    connection_sizer.Add(self.connection_mode_text, flag=wx.LEFT | wx.RIGHT, border=10)
 
     self.connect_button = wx.Button(connection_frame, wx.ID_ANY, label="Connect Robot")
-    self.connect_button.Bind(wx.EVT_BUTTON, self.on_connect_robot)
+    self.connect_button.Bind(wx.EVT_BUTTON, self.on_connect_disconnect_btn)
     connection_sizer.Add(self.connect_button, 1, wx.CENTER|wx.TOP|wx.BOTTOM, 5)
 
     self.side_bar_sizer.Add(wx.StaticLine(self, wx.ID_ANY, size=wx.Size(200, -1), style=wx.LI_HORIZONTAL))
@@ -191,21 +191,23 @@ class MainWindow(wx.Frame):
   def on_quit_menu(self, _):
     self.Close()
 
-  def on_connect_robot(self, _):
-    if not self.robot_interface.is_connected():
+  def on_connect_disconnect_btn(self, _):
+    if self.robot_interface.connection_state in [self.robot_interface.CON_STATE_DISCONNECTED,
+                                                 self.robot_interface.CON_STATE_FAILED]:
       try:
-        print("Connecting robot")
+        # print("Connecting robot")
         self.robot_interface.connect()
-        if self.robot_interface.is_connected():
-          self.connection_state_text.SetLabel("Connected")
-          self.connection_state_text.SetForegroundColour(wx.GREEN)
-          self.connect_button.SetLabel("Disconnect")
-        else:
-          self.connection_state_text.SetLabel("Connection Failed")
-          self.connection_state_text.SetForegroundColour(wx.RED)
+        # if self.robot_interface.is_connected():
+        #   self.connection_state_text.SetLabel("Connected")
+        #   self.connection_state_text.SetForegroundColour(wx.GREEN)
+        #   self.connect_button.SetLabel("Disconnect")
+        # else:
+        #   self.connection_state_text.SetLabel("Connection Failed")
+        #   self.connection_state_text.SetForegroundColour(wx.RED)
       except RobotConnectionFailed as e:
         self.connection_state_text.SetLabel(str(e))
-    else:
+
+    elif self.robot_interface.is_connected():
       self.robot_interface.disconnect()
 
   def update_robot_mode(self, new_mode):
@@ -216,17 +218,43 @@ class MainWindow(wx.Frame):
       self.connection_mode_text.SetLabel("Mode: Calibration")
       self.connection_mode_text.SetForegroundColour(wx.YELLOW)
 
-  def set_disconnected(self):
+  def set_connection_state(self, new_state):
 
-    self.connect_button.SetLabel("Connect")
-    self.connection_state_text.SetLabel("Not Connected")
-    self.connection_state_text.SetForegroundColour(wx.RED)
+    if new_state == self.robot_interface.CON_STATE_CONNECTED:
+      self.connect_button.SetLabel("Disconnect")
+      self.connect_button.Enable(True)
+      self.connection_state_text.SetLabel("Connected")
+      self.connection_state_text.SetForegroundColour(wx.GREEN)
+    elif new_state == self.robot_interface.CON_STATE_CONNECTING:
+      self.connect_button.SetLabel("Connecting")
+      self.connect_button.Enable(False)
+      self.connection_state_text.SetLabel("Connecting")
+      self.connection_state_text.SetForegroundColour(wx.YELLOW)
+    elif new_state == self.robot_interface.CON_STATE_DISCONNECTED:
+      self.connect_button.SetLabel("Connect")
+      self.connect_button.Enable(True)
+      self.connection_state_text.SetLabel("Disconnected")
+      self.connection_state_text.SetForegroundColour(wx.RED)
+    elif new_state == self.robot_interface.CON_STATE_FAILED:
+      self.connect_button.SetLabel("Connect")
+      self.connect_button.Enable(True)
+      self.connection_state_text.SetLabel("Failed to Connect")
+      self.connection_state_text.SetForegroundColour(wx.RED)
+
     self.connection_desc_text.SetLabel("Name: ---")
     self.connection_desc_text.SetForegroundColour(wx.Colour(128, 128, 128))
-    self.connection_version_text.SetLabel("FW V: ---")
+    self.connection_version_text.SetLabel("FW v ---")
     self.connection_version_text.SetForegroundColour(wx.Colour(128, 128, 128))
     self.connection_mode_text.SetLabel("Mode: ---")
     self.connection_mode_text.SetForegroundColour(wx.Colour(128, 128, 128))
+
+  def handle_robot_info(self, robot_info_packet):
+    self.connection_desc_text.SetLabel("Name: %s" % robot_info_packet.robot_label)
+    self.connection_desc_text.SetForegroundColour(wx.WHITE)
+    self.connection_version_text.SetLabel("FW v%d.%d.%d" % (robot_info_packet.fw_version[0],
+                                                            robot_info_packet.fw_version[1],
+                                                            robot_info_packet.fw_version[2]))
+    self.connection_version_text.SetForegroundColour(wx.WHITE)
 
   def test_servo_change(self, event):
     if self.robot_interface.is_connected():

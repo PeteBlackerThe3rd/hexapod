@@ -50,7 +50,7 @@ class BasePacket:
     return None
 
 
-class TCAreYouAlivePacket(BasePacket):
+class TCGetRobotInfoPacket(BasePacket):
 
   PACKET_ID = 0x10
 
@@ -67,9 +67,9 @@ class TCAreYouAlivePacket(BasePacket):
   @classmethod
   def deserialise(cls, buffer):
     if len(buffer) == 0:
-      return TCAreYouAlivePacket()
+      return TCGetRobotInfoPacket()
     else:
-      print("Failed to deserialise are you alive TC, payload not zero length")
+      print("Failed to deserialise 'TCGetRobotInfoPacket' TC, payload not zero length")
       return None
 
 
@@ -100,26 +100,41 @@ class TCManualJointPositionPacket(BasePacket):
       return None
 
 
-class TMIAmAlivePacket(BasePacket):
+class TMIRobotInfoPacket(BasePacket):
 
   PACKET_ID = 0x11
 
   def __init__(self):
-    pass
+    self.robot_label = ""
+    self.fw_version = [0, 0, 0]
 
   @classmethod
   def matches(cls, direction, packet_id):
     return direction == cls.TM_ID and packet_id == cls.PACKET_ID
 
+  def __str__(self):
+    desc = "Robot Info Packet: "
+    desc += "Robot Label: %s " % self.robot_label
+    desc += "FW version %d.%d.%d " % (self.fw_version[0], self.fw_version[1], self.fw_version[2])
+    return desc
+
   def serialise(self):
-    return self.serialise_header(self.TC_ID, self.PACKET_ID, [])
+
+    payload = bytearray([0] * 30)
+    for char in self.robot_label[:30]:
+      payload[0] = ord(char)
+    payload.extend(struct.pack("<BBB", self.fw_version[0], self.fw_version[1], self.fw_version[2]))
+    return self.serialise_header(self.TC_ID, self.PACKET_ID, payload)
 
   @classmethod
   def deserialise(cls, buffer):
-    if len(buffer) == 0:
-      return TMIAmAlivePacket()
+    if len(buffer) == 33:
+      packet = TMIRobotInfoPacket()
+      packet.robot_label = buffer[:30].decode("utf-8")
+      packet.fw_version = struct.unpack("<BBB", buffer[30:33])
+      return packet
     else:
-      print("Failed to deserialise I am alive TM, payload not zero length")
+      print("Failed to deserialise TMIRobotInfoPacket TM, payload not zero length")
       return None
 
 

@@ -56,12 +56,12 @@ private:
   static constexpr uint8_t protocolId = 0xF2;
 };
 
-class TCAreYouAlivePacket : public BasePacket
+class TCGetRobotInfoPacket : public BasePacket
 {
 public:
   uint8_t getId() { return packetId; };
   static size_t expectedSize(Buffer& buffer) { return 5; };
-  std::string toString() { return "TCAreYouAlivePacket"; };
+  std::string toString() { return "TCGetRobotInfoPacket"; };
   BufferPtr serialise() {
     BufferPtr packetBuffer(new Buffer);
     addHeader(packetBuffer, TMId, packetId);
@@ -145,18 +145,32 @@ public:
   static constexpr uint8_t packetId = 0xA0;
 };
 
-class TMIAmAlivePacket : public BasePacket
+class TMRobotInfoPacket : public BasePacket
 {
 public:
   uint8_t getId() { return packetId; };
-  static size_t expectedSize(Buffer& buffer) { return 5; };
-  std::string toString() { return "TMIAmAlivePacket"; };
+  TMRobotInfoPacket(char* label, uint8_t majorVersion, uint8_t minorVersion, uint8_t revisionNumber) {
+    strncpy(robotLabel, label, 30);
+    this->majorVersion = majorVersion;
+    this->minorVersion = minorVersion;
+    this->revisionNumber = revisionNumber;
+  };
+  static size_t expectedSize(Buffer& buffer) { return 5 + 33; };
+  std::string toString() { return "TMRobotInfoPacket"; };
   BufferPtr serialise() {
     BufferPtr packetBuffer(new Buffer);
-    addHeader(packetBuffer, TMId, packetId);
+    for (int c=0; c<30; ++c)
+      packetBuffer->push_back(robotLabel[c]);
+    packetBuffer->push_back(majorVersion);
+    packetBuffer->push_back(minorVersion);
+    packetBuffer->push_back(revisionNumber);
+    addHeader(packetBuffer, TMId, 0x11);
     return packetBuffer;
   };
   static constexpr uint8_t packetId = 0x11;
+
+  char robotLabel[30];
+  uint8_t majorVersion, minorVersion, revisionNumber;
 };
 
 class TMHouseKeepingPacket : public BasePacket
@@ -208,7 +222,7 @@ public:
       delete[] jointStates;
   }
   static size_t expectedSize(Buffer& buffer) { return (10 * 18) + 5; };
-  std::string toString() { return "TMHouseKeepingPacket"; };
+  std::string toString() { return "TMRobotStatePacket"; };
   BufferPtr serialise() {
     BufferPtr packetBuffer(new Buffer);
     packetBuffer->reserve((10*18)+5);

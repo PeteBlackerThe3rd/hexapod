@@ -3,6 +3,8 @@
 
   CommsThread::CommsThread() : portListener(WiFiServer(16523))
   {
+    socketConnected = false;
+
     WiFi.mode(WIFI_AP);
     WiFi.softAP(ssid, password);
     Serial.print("[+] AP Created with IP Gateway ");
@@ -45,12 +47,18 @@
   {
     {
       //std::lock_guard<std::mutex> lock(socketConnectedMutex);
-      if (!socketConnected)
+      if (!socketConnected) {
         return false;
+        Serial.print("Skipping sending packet: ");
+        Serial.print(packet->toString().c_str());
+        Serial.println(" socket not connected!");
+      }
     }
 
     std::lock_guard<std::mutex> lock(packetTxQueueMutex);
     packetTxQueue.push_back(packet);
+    Serial.print("[added] packetTXQueue length: ");
+    Serial.println(packetTxQueue.size());
     return true;
   }
 
@@ -128,12 +136,18 @@ void CommsThread::threadEntryPoint(void* instance)
             if (commsThread->packetTxQueue.size() > 0) {
               packetToSend = commsThread->packetTxQueue[0];
               commsThread->packetTxQueue.erase(commsThread->packetTxQueue.begin());
+              
+              Serial.print("[popped] packetTXQueue length: ");
+              Serial.println(commsThread->packetTxQueue.size());
             }
           }
 
           // if a packet was waited to be send in the TX queue
           if (packetToSend) {
             BufferPtr rawPacket = packetToSend->serialise();
+            Serial.print("Sending packet:");
+            Serial.print(packetToSend->toString().c_str());
+            Serial.println("");
             Buffer encapsulatedPacket = commsThread->packetiser.encapsulatePacket(*rawPacket.get());
             for (uint8_t byte : encapsulatedPacket)
               client.write(byte);

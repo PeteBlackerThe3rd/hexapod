@@ -10,6 +10,11 @@ class RobotTCPIPInterface:
   HOST = "192.168.4.1"  # The server's hostname or IP address
   PORT = 16523  # The port used by the server
 
+  CON_STATE_DISCONNECTED = 0
+  CON_STATE_CONNECTING = 1
+  CON_STATE_CONNECTED = 2
+  CON_STATE_FAILED = 3
+
   MODE_STANDBY = 1
   MODE_CALIBRATION = 2
   MODE_MANUAL = 3
@@ -18,7 +23,8 @@ class RobotTCPIPInterface:
 
   def __init__(self, main_window):
     self.packetiser = StreamPacketiser()
-    self.connected = False
+    # self.connected = False
+    self.connection_state = self.CON_STATE_DISCONNECTED
     self.socket = None
     self.main_window = main_window
 
@@ -31,21 +37,30 @@ class RobotTCPIPInterface:
     self.i_am_alive_received = threading.Event()
 
   def connect(self):
-    self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    self.socket.connect((self.HOST, self.PORT))
-    self.socket.settimeout(0.1)
+
+    if self.connection_state in [self.CON_STATE_CONNECTED, self.CON_STATE_CONNECTING]:
+      print("Error, attempting to connect to robot when the connection is connecting or already connected.")
+      return False
+
+    # if the decoder thread exist joint it here to handle the
+    # case where a connection failed so the thread has completed running
+    # but was not joined by a disconnect function call
+    if self.decoder_thread:
+      self.decoder_thread.join()
+
+    # create and start the decoder thread which will attempt to connect to the
+    # robot and complete if it fails.
     self.decoder_thread = threading.Thread(target=self.decoder_thread_entry)
+    self.connection_state = self.CON_STATE_CONNECTING
+    self.main_window.set_connection_state(self.CON_STATE_CONNECTING)
     self.decoder_thread.start()
 
-    self.send_packet(TCAreYouAlivePacket())
-    # data = self.socket.recv(1024)
-
-    # print(f"Received {data!r}")
-    self.connected = True
+    return True
 
   def disconnect(self):
     self.decoder_shutdown.set()
-    self.decoder_thread.join()
+    if self.decoder_thread:
+      self.decoder_thread.join()
 
   def send_packet(self, packet):
     serialised_packet = packet.serialise()
@@ -55,13 +70,38 @@ class RobotTCPIPInterface:
 
   def decoder_thread_entry(self):
 
+    timeout_count = 0
+
+    # attempt to open socket to the robot
+    self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    self.socket.settimeout(1.0)
+    try:
+      self.socket.connect((self.HOST, self.PORT))
+
+      self.send_packet(TCGetRobotInfoPacket())
+      # self.socket.setblocking(True)
+    except socket.timeout as e:
+      print("Failed to connect to robot: %s" % e)
+      self.connection_state = self.CON_STATE_FAILED
+      wx.CallAfter(self.main_window.set_connection_state, self.CON_STATE_FAILED)
+      return
+    except OSError as e:
+      print("Failed to connect to robot: %s" % e)
+      self.connection_state = self.CON_STATE_FAILED
+      wx.CallAfter(self.main_window.set_connection_state, self.CON_STATE_FAILED)
+      return
+
+    self.connection_state = self.CON_STATE_CONNECTED
+    wx.CallAfter(self.main_window.set_connection_state, self.CON_STATE_CONNECTED)
+
     while not self.decoder_shutdown.is_set():
       # read socket
       try:
         new_data = self.socket.recv(1024)
 
         if len(new_data) == 0:
-          continue
+          print("self.socket.recv returned zero length")
+          break
 
         # if some data was received then packetise it and process packets
         new_packets = self.packetiser.process_input(new_data, return_garbage=True)
@@ -71,13 +111,10 @@ class RobotTCPIPInterface:
             # print("Received packet [%s]" % hex_str)
             decoded_packet = BasePacket.deserialise(packet[1])
 
-            if isinstance(decoded_packet, TMIAmAlivePacket):
-              print("I am alive! packet received")
-              self.i_am_alive_received.set()
-
-            if isinstance(decoded_packet, TCAreYouAlivePacket):
-              print("Are you alive! TC packet received")
-              self.i_am_alive_received.set()
+            if isinstance(decoded_packet, TMIRobotInfoPacket):
+              print("Robot info! packet received")
+              wx.CallAfter(self.main_window.handle_robot_info, decoded_packet)
+              #self.i_am_alive_received.set()
 
             if isinstance(decoded_packet, TMHouseKeepingPacket):
               print(decoded_packet)
@@ -97,15 +134,22 @@ class RobotTCPIPInterface:
             print("Received garbase [%s]" % hex_str)
 
       except socket.timeout:
-        pass
-      
+        print("socket timeout exception")
+        timeout_count += 1
+        if timeout_count >= 2:
+          break
+      except ConnectionAbortedError as e:
+        print("ConnectionAbortedError: %s" % e)
+        break
+
     self.decoder_shutdown.clear()
-    self.connected = False
+    # self.connected = False
+    self.connection_state = self.CON_STATE_DISCONNECTED
     self.socket.close()
-    wx.CallAfter(self.main_window.set_disconnected)
+    wx.CallAfter(self.main_window.set_connection_state, self.CON_STATE_DISCONNECTED)
 
   def is_connected(self):
-    return self.connected
+    return self.connection_state == self.CON_STATE_CONNECTED
 
   # def disconnect(self):
   #   if not self.connected:
