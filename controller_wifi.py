@@ -13,11 +13,11 @@ from gl_helpers.viewer_canvas import ViewerCanvas
 from gait_generator import optimise_walking_gait
 from translate_position import joints_to_all_leg_positions, get_leg_base_frames
 from leg_kinematics import LegKinematics as Kin
-from robot import Robot, RobotConnectionFailed
 from dynamic_walking import Velocity2D, DynamicGait
 from gamepad import GamePad
 from tcpip_interface.robot_tcpip_interface import RobotTCPIPInterface
-from tcpip_interface.packet_defs import TCManualJointPositionPacket
+from tcpip_interface.packet_defs import *
+
 
 class ViewMode(Enum):
   Static = 1
@@ -133,12 +133,19 @@ class MainWindow(wx.Frame):
     self.connection_mode_text = wx.StaticText(connection_frame, wx.ID_ANY, "Mode: ---")
     self.connection_mode_text.SetForegroundColour(wx.Colour(128, 128, 128))
     connection_sizer.Add(self.connection_mode_text, flag=wx.LEFT | wx.RIGHT, border=10)
+    self.connection_motors_text = wx.StaticText(connection_frame, wx.ID_ANY, "Motors: ---")
+    self.connection_motors_text.SetForegroundColour(wx.Colour(128, 128, 128))
+    connection_sizer.Add(self.connection_motors_text, flag=wx.LEFT | wx.RIGHT, border=10)
 
     self.connect_button = wx.Button(connection_frame, wx.ID_ANY, label="Connect Robot")
     self.connect_button.Bind(wx.EVT_BUTTON, self.on_connect_disconnect_btn)
     connection_sizer.Add(self.connect_button, 1, wx.CENTER|wx.TOP|wx.BOTTOM, 5)
 
     self.side_bar_sizer.Add(wx.StaticLine(self, wx.ID_ANY, size=wx.Size(200, -1), style=wx.LI_HORIZONTAL))
+
+    self.mode_test_button = wx.Button(self, wx.ID_ANY, label="Cal Mode")
+    self.mode_test_button.Bind(wx.EVT_BUTTON, self.mode_test)
+    self.side_bar_sizer.Add(self.mode_test_button, 1, wx.CENTRE|wx.TOP, 5)
 
     self.test_servo_position = wx.Slider(self, wx.ID_ANY, size=(200,-1), value=32768, minValue=0, maxValue=65535)
     self.test_servo_position.Bind(wx.EVT_SLIDER, self.test_servo_change)
@@ -194,29 +201,30 @@ class MainWindow(wx.Frame):
   def on_connect_disconnect_btn(self, _):
     if self.robot_interface.connection_state in [self.robot_interface.CON_STATE_DISCONNECTED,
                                                  self.robot_interface.CON_STATE_FAILED]:
-      try:
-        # print("Connecting robot")
-        self.robot_interface.connect()
-        # if self.robot_interface.is_connected():
-        #   self.connection_state_text.SetLabel("Connected")
-        #   self.connection_state_text.SetForegroundColour(wx.GREEN)
-        #   self.connect_button.SetLabel("Disconnect")
-        # else:
-        #   self.connection_state_text.SetLabel("Connection Failed")
-        #   self.connection_state_text.SetForegroundColour(wx.RED)
-      except RobotConnectionFailed as e:
-        self.connection_state_text.SetLabel(str(e))
-
-    elif self.robot_interface.is_connected():
+      self.robot_interface.connect()
+    elif self.robot_interface.connection_state == self.robot_interface.CON_STATE_CONNECTED:
       self.robot_interface.disconnect()
+    # Note if the robot interface is in CON_STATE_CONNECTING this should never be called so do nothing.
 
-  def update_robot_mode(self, new_mode):
-    if new_mode == RobotTCPIPInterface.MODE_STANDBY:
+  def mode_test(self, _):
+    if self.robot_interface.connection_state == self.robot_interface.CON_STATE_CONNECTED:
+      setModePacket = TCSetModePacket(self.robot_interface.MODE_CALIBRATION)
+      self.robot_interface.send_packet(setModePacket)
+
+  def update_hk_tm(self, hk_packet):
+    if hk_packet.mode == RobotTCPIPInterface.MODE_STANDBY:
       self.connection_mode_text.SetLabel("Mode: Standby")
       self.connection_mode_text.SetForegroundColour(wx.GREEN)
-    elif new_mode == RobotTCPIPInterface.MODE_CALIBRATION:
+    elif hk_packet.mode == RobotTCPIPInterface.MODE_CALIBRATION:
       self.connection_mode_text.SetLabel("Mode: Calibration")
       self.connection_mode_text.SetForegroundColour(wx.YELLOW)
+
+    if hk_packet.flags[0]:
+      self.connection_motors_text.SetLabel("Motors: On")
+      self.connection_motors_text.SetForegroundColour(wx.RED)
+    else:
+      self.connection_motors_text.SetLabel("Motors: Off")
+      self.connection_motors_text.SetForegroundColour(wx.GREEN)
 
   def set_connection_state(self, new_state):
 
@@ -247,6 +255,8 @@ class MainWindow(wx.Frame):
     self.connection_version_text.SetForegroundColour(wx.Colour(128, 128, 128))
     self.connection_mode_text.SetLabel("Mode: ---")
     self.connection_mode_text.SetForegroundColour(wx.Colour(128, 128, 128))
+    self.connection_motors_text.SetLabel("Motors: ---")
+    self.connection_motors_text.SetForegroundColour(wx.Colour(128, 128, 128))
 
   def handle_robot_info(self, robot_info_packet):
     self.connection_desc_text.SetLabel("Name: %s" % robot_info_packet.robot_label)

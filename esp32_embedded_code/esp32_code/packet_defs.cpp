@@ -20,6 +20,11 @@ BasePacketPtr BasePacket::deserialise(Buffer& buffer)
         return BasePacketPtr(new TCGetRobotInfoPacket());
       throw InvalidPacketLength("Buffer length invalid for TCGetRobotInfoPacket");
 
+    case TCSetModePacket::packetId: 
+      if (buffer.size() == TCSetModePacket::expectedSize(buffer)) 
+        return BasePacketPtr(new TCSetModePacket(buffer));
+      throw InvalidPacketLength("Buffer length invalid for TCSetModePacket");
+
     case TCManualJointPositionPacket::packetId:
       if (buffer.size() == TCManualJointPositionPacket::expectedSize(buffer))
         return BasePacketPtr(new TCManualJointPositionPacket(buffer));

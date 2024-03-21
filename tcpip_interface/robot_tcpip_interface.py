@@ -118,7 +118,7 @@ class RobotTCPIPInterface:
 
             if isinstance(decoded_packet, TMHouseKeepingPacket):
               print(decoded_packet)
-              wx.CallAfter(self.main_window.update_robot_mode, self.MODE_STANDBY)
+              wx.CallAfter(self.main_window.update_hk_tm, decoded_packet)
 
             if isinstance(decoded_packet, TMRobotStatePacket):
               # print(decoded_packet)

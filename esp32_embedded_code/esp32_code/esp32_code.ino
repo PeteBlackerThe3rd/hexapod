@@ -10,6 +10,8 @@ CommsThread* commsThread;
 RobotHWInterface* robotHWInterface;
 RobotConfig* robotConfig;
 
+SystemMode systemMode = SystemMode::Standby;
+
 uint32_t lastHKTMTime = 0;
 uint16_t lastHKSeqId = 0;
 
@@ -37,9 +39,28 @@ void loop()
 
   while (commsThread->getPacketRxQueueSize() > 0) {
     BasePacketPtr packet = commsThread->popPacket();
-    Serial.print("Handling: ");
+    Serial.print("Recieved: ");
     Serial.println(packet->toString().c_str());
 
+    // if a set mode packet was recieved then verify the new mode is valid and update it if so
+    if (packet->getId() == TCSetModePacket::packetId) {
+      auto setModePacket = std::static_pointer_cast<TCSetModePacket>(packet);
+      if (setModePacket->mode >= (uint8_t)SystemMode::Standby && setModePacket->mode <= (uint8_t)SystemMode::Walk) {
+        systemMode = (SystemMode)setModePacket->mode;
+        Serial.print("Updated System mode to [");
+        Serial.print((int)systemMode);
+        Serial.print("] - ");
+        Serial.println(systemModeString(systemMode));
+      }
+      else {
+        Serial.print("Failed to change mode. Invalid value [");
+        Serial.print(setModePacket->mode);
+        Serial.println("] given.");
+      }
+    }
+
+    // if a get robot info packet was received, then respond with a robot
+    // info packet containing the robot description and FW version number
     if (packet->getId() == TCGetRobotInfoPacket::packetId) {
       auto getRobotInfoPacket = std::static_pointer_cast<TCGetRobotInfoPacket>(packet);
       Serial.println("Handling get robot info packet");
@@ -73,7 +94,7 @@ void loop()
 
       //robotInterface->readJointStates();
 
-      auto hkPacket = new TMHouseKeepingPacket(++lastHKSeqId);
+      auto hkPacket = new TMHouseKeepingPacket(++lastHKSeqId, systemMode);
       hkPacket->socketConnectionCount = 5;
 
       hkPacket->flags = 0;
