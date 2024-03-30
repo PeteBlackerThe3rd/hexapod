@@ -220,8 +220,8 @@ class TMHouseKeepingPacket(BasePacket):
     desc += "Connections: %d " % self.socket_connection_count
     desc += "Flags: \n"
     for idx, label in enumerate(self.FLAG_LABELS):
-      desc += "  [%s] %s\n" % (label, self.flags[idx])
-    # desc += "Motors On " if self.motors_on == 1 else "Motors Off "
+      if self.flags[idx]:
+        desc += "[%s] " % label
     desc += "Battery Voltage %.2f v" % (self.voltage100thVolt * 0.01)
     return desc
 
@@ -249,8 +249,6 @@ class TMHouseKeepingPacket(BasePacket):
       hk_packet.sequence_id, hk_packet.mode, hk_packet.socket_connection_count, \
       flags_value, hk_packet.voltage100thVolt = \
         struct.unpack("<HBBIH", buffer)
-
-      print("Decoding flags from 0x%032X\n" % flags_value)
       for idx in range(32):
         hk_packet.flags[idx] = (flags_value >> idx) & 0x1 == 0x1
 
